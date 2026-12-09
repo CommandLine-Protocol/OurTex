@@ -1,0 +1,145 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "OurTeX: Build & Open (current file)",
+      "type": "shell",
+      "command": "ourtex",
+      "args": [
+        "build",
+        "${file}",
+        "--open"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": {
+        "owner": "ourtex",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(.+?):(\\d+): (.+)$",
+          "file": 1,
+          "line": 2,
+          "message": 3,
+          "severity": "error"
+        }
+      }
+    },
+    {
+      "label": "OurTeX: Build & Open (main.tex)",
+      "type": "shell",
+      "command": "ourtex",
+      "args": [
+        "build",
+        "${workspaceFolder}/main.tex",
+        "--open"
+      ],
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": {
+        "owner": "ourtex",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(.+?):(\\d+): (.+)$",
+          "file": 1,
+          "line": 2,
+          "message": 3,
+          "severity": "error"
+        }
+      }
+    },
+    {
+      "label": "OurTeX: Compile (current file)",
+      "type": "shell",
+      "command": "ourtex",
+      "args": [
+        "compile",
+        "${file}"
+      ],
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": {
+        "owner": "ourtex",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(.+?):(\\d+): (.+)$",
+          "file": 1,
+          "line": 2,
+          "message": 3,
+          "severity": "error"
+        }
+      }
+    },
+    {
+      "label": "OurTeX: Watch (main.tex)",
+      "type": "shell",
+      "command": "ourtex",
+      "args": [
+        "watch",
+        "${workspaceFolder}/main.tex",
+        "--open"
+      ],
+      "isBackground": true,
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": {
+        "owner": "ourtex",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(.+?):(\\d+): (.+)$",
+          "file": 1,
+          "line": 2,
+          "message": 3,
+          "severity": "error"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^=> Compiling",
+          "endsPattern": "^(ok Built|error: compilation failed)"
+        }
+      }
+    },
+    {
+      "label": "OurTeX: Doctor",
+      "type": "shell",
+      "command": "ourtex",
+      "args": [
+        "doctor"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+OurTeX - quick install
+======================
+
+This archive contains the `ourtex` executable, the licences and these notes.
+
+1. Put `ourtex` (or `ourtex.exe`) in a folder on your PATH.
+     Linux/macOS:  mkdir -p ~/.local/bin && cp ourtex ~/.local/bin/
+     Windows:      copy ourtex.exe to %LOCALAPPDATA%\Programs\OurTeX\bin and add
+                   that folder to your user PATH
+   (The install scripts install.sh / install.ps1 do all of this for you.)
+
+2. Install a TeX distribution (TeX Live recommended): https://tug.org/texlive/
+
+3. Check everything:   ourtex doctor
+4. Build a document:   ourtex build main.tex --open
+
+First-run security warnings
+---------------------------
+v0.1.0 binaries are not code-signed.
+  macOS:   if Gatekeeper blocks it, run:  xattr -d com.apple.quarantine /path/to/ourtex
+           (or right-click > Open once).
+  Windows: SmartScreen may warn. Choose "More info" > "Run anyway", or unblock the
+           file: Unblock-File .\ourtex.exe
+
+Project home and docs: https://github.com/CommandLine-Protocol/OurTex

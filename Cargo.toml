@@ -1,0 +1,26 @@
+[package]
+name = "ourtex"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Write LaTeX. Compile locally. Open your PDF. A free, open-source local LaTeX compilation CLI."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/CommandLine-Protocol/OurTex"
+homepage = "https://github.com/CommandLine-Protocol/OurTex"
+readme = "README.md"
+keywords = ["latex", "tex", "pdf", "cli", "latexmk"]
+categories = ["command-line-utilities", "text-processing"]
+
+[[bin]]
+name = "ourtex"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.4", features = ["derive"] }
+open = "5"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"

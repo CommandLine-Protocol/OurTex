@@ -1,0 +1,74 @@
+//! OurTeX: write LaTeX, compile locally, open your PDF.
+//!
+//! OurTeX is not a TeX engine. It drives the TeX Live tools you already have
+//! (latexmk, pdfLaTeX, XeLaTeX, LuaLaTeX) behind one simple, editor-independent CLI.
+
+mod commands;
+mod compiler;
+mod engines;
+mod error;
+mod ui;
+mod util;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+
+#[derive(Parser)]
+#[command(
+    name = "ourtex",
+    version,
+    about = "Write LaTeX. Compile locally. Open your PDF.",
+    long_about = "OurTeX compiles LaTeX documents locally using your installed TeX distribution.\n\
+                  Free, open source, no accounts, no cloud, no limits.",
+    arg_required_else_help = true
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Compile a LaTeX document to PDF
+    Compile(commands::CommonArgs),
+    /// Compile a document, optionally opening the PDF (`--open`)
+    Build(commands::BuildArgs),
+    /// Watch for file changes and recompile
+    Watch(commands::WatchArgs),
+    /// Check the installation and dependencies
+    Doctor,
+    /// Show available compilation engines
+    Engines,
+    /// Open an existing PDF in the default viewer
+    Open {
+        /// The PDF to open (a .tex path opens its PDF)
+        file: PathBuf,
+    },
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let result = match cli.command {
+        Command::Compile(a) => commands::compile(a),
+        Command::Build(a) => commands::build(a),
+        Command::Watch(a) => commands::watch::run(a),
+        Command::Doctor => commands::doctor::run(),
+        Command::Engines => commands::engines::run(),
+        Command::Open { file } => commands::open::run(&file),
+    };
+
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            if !e.message.is_empty() {
+                ui::error(&e.message);
+            }
+            if let Some(h) = &e.hint {
+                ui::hint(h);
+            }
+            ExitCode::from(e.code.clamp(1, 255) as u8)
+        }
+    }
+}
