@@ -1,6 +1,6 @@
 [package]
 name = "ourtex"
-version = "0.1.0-rc.1"
+version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
 description = "Write LaTeX. Compile locally. Open your PDF. A free, open-source local LaTeX compilation CLI."
