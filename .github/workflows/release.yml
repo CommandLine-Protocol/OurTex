@@ -19,7 +19,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
             asset: ourtex-linux-x86_64
             ext: tar.gz
-          - os: macos-13
+          - os: macos-15
             target: x86_64-apple-darwin
             asset: ourtex-macos-x86_64
             ext: tar.gz
