@@ -1,5 +1,6 @@
 //! CLI subcommands.
 
+pub mod clean;
 pub mod doctor;
 pub mod engines;
 pub mod open;
@@ -24,7 +25,7 @@ pub struct CommonArgs {
     #[arg(short, long, value_enum)]
     pub engine: Option<Engine>,
 
-    /// Write the PDF and auxiliary files to this directory
+    /// Writes only the PDF there; build files use a temporary folder that is deleted afterwards, so these builds always start from scratch
     #[arg(short = 'o', long, value_name = "DIR")]
     pub output_dir: Option<PathBuf>,
 

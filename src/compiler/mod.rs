@@ -47,6 +47,93 @@ pub fn resolve_input(p: &Path) -> Result<PathBuf> {
         .with_hint("Check the path, for example: ourtex compile main.tex"))
 }
 
+/// Paths used during a single compilation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dirs {
+    /// Directory containing the source `.tex` file.
+    pub source_dir: PathBuf,
+    /// `<source dir>/build` (absolute).
+    pub build_dir: PathBuf,
+    /// Directory passed as `-outdir` / `-output-directory` (absolute).
+    pub out_dir: PathBuf,
+    /// Final PDF destination path.
+    pub pdf_dest: PathBuf,
+    /// PDF produced by the TeX run inside `out_dir`.
+    pub pdf_built: PathBuf,
+    /// Log produced by the TeX run inside `out_dir`.
+    pub log_built: PathBuf,
+    /// Stable log path shown in the `Full log:` hint (`<source dir>/build/<stem>.log`).
+    pub log_hint: PathBuf,
+    /// SyncTeX produced by the TeX run inside `out_dir`.
+    pub synctex_built: PathBuf,
+    /// SyncTeX destination inside `build_dir` (used with `-o`).
+    pub synctex_dest: PathBuf,
+    /// Temporary build directory to delete after compilation (`Some` when `-o` is used).
+    pub temp_dir: Option<PathBuf>,
+}
+
+/// Pure folder planner for both default builds and `-o` builds.
+pub fn plan_dirs(input: &Path, output_dir: Option<&Path>, temp_root: &Path) -> Dirs {
+    let source_dir = util::parent_or_dot(input);
+    let build_dir = util::absolute(&source_dir).join("build");
+    let stem = input
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let pdf_name = format!("{stem}.pdf");
+    let log_name = format!("{stem}.log");
+    let synctex_name = format!("{stem}.synctex.gz");
+
+    let (out_dir, pdf_dest, temp_dir) = match output_dir {
+        Some(dir) => {
+            let temp =
+                util::absolute(temp_root).join(format!("ourtex-{}-{stem}", std::process::id()));
+            (temp.clone(), dir.join(&pdf_name), Some(temp))
+        }
+        None => (build_dir.clone(), pdf_path(input, None), None),
+    };
+
+    let pdf_built = out_dir.join(&pdf_name);
+    let log_built = out_dir.join(&log_name);
+    let log_hint = build_dir.join(&log_name);
+    let synctex_built = out_dir.join(&synctex_name);
+    let synctex_dest = build_dir.join(&synctex_name);
+
+    Dirs {
+        source_dir,
+        build_dir,
+        out_dir,
+        pdf_dest,
+        pdf_built,
+        log_built,
+        log_hint,
+        synctex_built,
+        synctex_dest,
+        temp_dir,
+    }
+}
+
+struct TempDirGuard(Option<PathBuf>);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        if let Some(dir) = self.0.take() {
+            let _ = fs::remove_dir_all(dir);
+        }
+    }
+}
+
+fn copy_file(src: &Path, dst: &Path) -> Result<()> {
+    fs::copy(src, dst).map(|_| ()).map_err(|e| {
+        Error::failed(format!(
+            "could not copy `{}` to `{}`: {e}",
+            src.display(),
+            dst.display()
+        ))
+    })
+}
+
 /// Where the PDF for `input` will be written.
 pub fn pdf_path(input: &Path, output_dir: Option<&Path>) -> PathBuf {
     let stem = input.file_stem().unwrap_or_default();
@@ -106,25 +193,17 @@ pub fn compile(input: &Path, opts: &Options) -> Result<Outcome> {
         .with_hint(hint)
     })?;
 
-    let dir = util::parent_or_dot(&input);
     let file_name = input
         .file_name()
         .ok_or_else(|| Error::usage("invalid input path"))?
         .to_os_string();
-    let outdir_abs = opts.output_dir.as_deref().map(util::absolute);
-    if let Some(d) = &outdir_abs {
-        fs::create_dir_all(d)?;
+    let temp_root = std::env::temp_dir();
+    let dirs = plan_dirs(&input, opts.output_dir.as_deref(), &temp_root);
+    let _temp_guard = TempDirGuard(dirs.temp_dir.clone());
+    if let Some(temp) = &dirs.temp_dir {
+        let _ = fs::remove_dir_all(temp);
     }
-    let stem = input
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    let log_path = outdir_abs
-        .clone()
-        .unwrap_or_else(|| dir.clone())
-        .join(format!("{stem}.log"));
-    let pdf = pdf_path(&input, opts.output_dir.as_deref());
+    fs::create_dir_all(&dirs.out_dir)?;
 
     let latexmk = util::find_in_path("latexmk");
     let tool_desc = if latexmk.is_some() {
@@ -147,15 +226,13 @@ pub fn compile(input: &Path, opts: &Options) -> Result<Outcome> {
 
     if let Some(latexmk) = latexmk {
         let mut cmd = Command::new(latexmk);
-        cmd.current_dir(&dir)
+        cmd.current_dir(&dirs.source_dir)
             .arg(engine.latexmk_flag())
             .arg("-interaction=nonstopmode")
             .arg("-file-line-error")
-            .arg("-synctex=1");
-        if let Some(d) = &outdir_abs {
-            cmd.arg(format!("-outdir={}", d.display()));
-        }
-        cmd.arg(&file_name);
+            .arg("-synctex=1")
+            .arg(format!("-outdir={}", dirs.out_dir.display()))
+            .arg(&file_name);
         let (success, text) = run(cmd, opts.verbose).map_err(|e| spawn_error("latexmk", e))?;
         ok = success;
         captured = text;
@@ -163,14 +240,12 @@ pub fn compile(input: &Path, opts: &Options) -> Result<Outcome> {
         ok = true;
         for _pass in 0..2 {
             let mut cmd = Command::new(&engine_path);
-            cmd.current_dir(&dir)
+            cmd.current_dir(&dirs.source_dir)
                 .arg("-interaction=nonstopmode")
                 .arg("-file-line-error")
-                .arg("-synctex=1");
-            if let Some(d) = &outdir_abs {
-                cmd.arg(format!("-output-directory={}", d.display()));
-            }
-            cmd.arg(&file_name);
+                .arg("-synctex=1")
+                .arg(format!("-output-directory={}", dirs.out_dir.display()))
+                .arg(&file_name);
             let (success, text) =
                 run(cmd, opts.verbose).map_err(|e| spawn_error(engine.binary(), e))?;
             captured = text;
@@ -181,11 +256,15 @@ pub fn compile(input: &Path, opts: &Options) -> Result<Outcome> {
         }
     }
 
-    let log_text = fs::read(&log_path)
+    let log_text = fs::read(&dirs.log_built)
         .map(|b| String::from_utf8_lossy(&b).into_owned())
         .unwrap_or_default();
 
-    if !ok || !pdf.is_file() {
+    if !ok || !dirs.pdf_built.is_file() {
+        if dirs.temp_dir.is_some() && dirs.log_built.is_file() {
+            fs::create_dir_all(&dirs.build_dir)?;
+            let _ = copy_file(&dirs.log_built, &dirs.log_hint);
+        }
         let diags = log::parse_log(&log_text);
         report_failure(&diags, &input, &captured, &log_text, opts.verbose);
         let count = diags.len();
@@ -198,12 +277,22 @@ pub fn compile(input: &Path, opts: &Options) -> Result<Outcome> {
             "compilation failed".to_string()
         };
         let mut err = Error::failed(msg);
-        err = err.with_hint(format!("Full log: {}", log_path.display()));
+        err = err.with_hint(format!("Full log: {}", dirs.log_hint.display()));
         return Err(err);
     }
 
+    if let Some(dest_dir) = opts.output_dir.as_deref() {
+        fs::create_dir_all(dest_dir)?;
+    }
+    copy_file(&dirs.pdf_built, &dirs.pdf_dest)?;
+
+    if dirs.temp_dir.is_some() && dirs.synctex_built.is_file() {
+        fs::create_dir_all(&dirs.build_dir)?;
+        let _ = copy_file(&dirs.synctex_built, &dirs.synctex_dest);
+    }
+
     Ok(Outcome {
-        pdf,
+        pdf: dirs.pdf_dest,
         engine,
         warnings: log::count_warnings(&log_text),
         elapsed: started.elapsed(),
@@ -277,5 +366,46 @@ mod tests {
     fn resolve_input_rejects_missing() {
         let e = resolve_input(Path::new("definitely-not-here.tex")).unwrap_err();
         assert_eq!(e.code, crate::error::EXIT_SETUP);
+    }
+
+    #[test]
+    fn plan_dirs_default_uses_build_subdir() {
+        let base = util::absolute(Path::new("proj"));
+        let input = base.join("main.tex");
+        let temp_root = util::absolute(Path::new("sys"));
+        let dirs = plan_dirs(&input, None, &temp_root);
+        let build = base.join("build");
+
+        assert_eq!(dirs.source_dir, base);
+        assert_eq!(dirs.build_dir, build);
+        assert_eq!(dirs.out_dir, build);
+        assert_eq!(dirs.pdf_dest, base.join("main.pdf"));
+        assert_eq!(dirs.pdf_built, build.join("main.pdf"));
+        assert_eq!(dirs.log_built, build.join("main.log"));
+        assert_eq!(dirs.log_hint, build.join("main.log"));
+        assert_eq!(dirs.synctex_built, build.join("main.synctex.gz"));
+        assert_eq!(dirs.temp_dir, None);
+    }
+
+    #[test]
+    fn plan_dirs_with_output_dir_uses_temp_dir() {
+        let base = util::absolute(Path::new("proj"));
+        let input = base.join("paper.tex");
+        let out = util::absolute(Path::new("out"));
+        let temp_root = util::absolute(Path::new("sys"));
+        let dirs = plan_dirs(&input, Some(&out), &temp_root);
+        let build = base.join("build");
+
+        let expected_temp = temp_root.join(format!("ourtex-{}-paper", std::process::id()));
+        assert_eq!(dirs.source_dir, base);
+        assert_eq!(dirs.build_dir, build);
+        assert_eq!(dirs.out_dir, expected_temp);
+        assert_eq!(dirs.pdf_dest, out.join("paper.pdf"));
+        assert_eq!(dirs.pdf_built, expected_temp.join("paper.pdf"));
+        assert_eq!(dirs.log_built, expected_temp.join("paper.log"));
+        assert_eq!(dirs.log_hint, build.join("paper.log"));
+        assert_eq!(dirs.synctex_built, expected_temp.join("paper.synctex.gz"));
+        assert_eq!(dirs.synctex_dest, build.join("paper.synctex.gz"));
+        assert_eq!(dirs.temp_dir, Some(expected_temp));
     }
 }

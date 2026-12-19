@@ -2,6 +2,9 @@
 /target/
 **/*.rs.bk
 
+# LaTeX build output
+build/
+
 # macOS
 .DS_Store
 

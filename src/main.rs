@@ -37,6 +37,15 @@ enum Command {
     Build(commands::BuildArgs),
     /// Watch for file changes and recompile
     Watch(commands::WatchArgs),
+    /// Remove build files (add `--all` to also remove the PDF)
+    Clean {
+        /// Path to the main .tex file
+        file: PathBuf,
+
+        /// Also remove the PDF beside the source file
+        #[arg(long)]
+        all: bool,
+    },
     /// Check the installation and dependencies
     Doctor,
     /// Show available compilation engines
@@ -54,6 +63,7 @@ fn main() -> ExitCode {
         Command::Compile(a) => commands::compile(a),
         Command::Build(a) => commands::build(a),
         Command::Watch(a) => commands::watch::run(a),
+        Command::Clean { file, all } => commands::clean::run(&file, all),
         Command::Doctor => commands::doctor::run(),
         Command::Engines => commands::engines::run(),
         Command::Open { file } => commands::open::run(&file),

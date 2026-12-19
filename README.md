@@ -12,6 +12,8 @@ OurTeX is a free, open-source, cross-platform command-line tool that compiles La
 
 > OurTeX is **not** a new TeX engine and **not** an IDE. It manages and invokes the proven TeX Live tools (latexmk, pdfLaTeX, XeLaTeX, LuaLaTeX) behind one simple CLI.
 
+For a complete reference of what to know to install, verify, and use OurTeX, see [DOCS.md](DOCS.md).
+
 ## Quick start
 
 ```bash
@@ -47,7 +49,7 @@ The scripts detect your OS and architecture, download the matching release, **ve
 | macOS Intel | `ourtex-macos-x86_64.tar.gz` | `~/.local/bin` |
 | Linux x86_64 | `ourtex-linux-x86_64.tar.gz` | `~/.local/bin` |
 
-Installer options: `OURTEX_VERSION=v0.1.0` (pin a release), `OURTEX_INSTALL_DIR=...`, `OURTEX_NO_MODIFY_PATH=1`.
+Installer options: `OURTEX_VERSION=v0.1.1` (pin a release), `OURTEX_INSTALL_DIR=...`, `OURTEX_NO_MODIFY_PATH=1`.
 
 ### Manual install
 
@@ -75,7 +77,7 @@ A smaller install works too, but then missing packages must be added with `tlmgr
 
 ### First-run security warnings
 
-v0.1.0 binaries are **not code-signed or notarized** yet, so your OS may warn you:
+v0.1.1 binaries are **not code-signed or notarized** yet, so your OS may warn you:
 
 - **macOS (Gatekeeper):** the install script clears the quarantine flag. For a manual download run `xattr -d com.apple.quarantine ./ourtex`, or right-click the binary and choose **Open** once.
 - **Windows (SmartScreen):** choose **More info → Run anyway**, or run `Unblock-File .\ourtex.exe`. The install script unblocks the file for you.
@@ -89,6 +91,8 @@ ourtex compile main.tex                      # compile with the default engine
 ourtex compile main.tex --engine xelatex     # pick an engine (pdflatex | xelatex | lualatex)
 ourtex build main.tex --open                 # compile, then open the PDF
 ourtex watch main.tex                        # recompile when files change (add --open)
+ourtex clean main.tex                        # remove build files in build/ (keeps main.pdf)
+ourtex clean main.tex --all                  # also remove main.pdf
 ourtex open main.pdf                         # open a PDF in your default viewer
 ourtex engines                               # list engines and what is installed
 ourtex doctor                                # check TeX installation and tools
@@ -99,7 +103,7 @@ Useful options for `compile`, `build` and `watch`:
 | Option | Meaning |
 |---|---|
 | `-e, --engine <name>` | `pdflatex`, `xelatex` or `lualatex` |
-| `-o, --output-dir <dir>` | write the PDF and auxiliary files there |
+| `-o, --output-dir <dir>` | writes only the PDF there; build files use a temporary folder that is deleted afterwards, so these builds always start from scratch |
 | `-v, --verbose` | show the complete latexmk/engine output |
 
 ### Choosing the engine
@@ -142,12 +146,18 @@ Errors appear in the **Problems** panel. The same CLI works from any editor, so 
 
 ## How it works
 
-For each build OurTeX picks an engine, then runs `latexmk` in the document's directory with `-interaction=nonstopmode -file-line-error -synctex=1`. latexmk handles repeated runs plus BibTeX, Biber and MakeIndex automatically. If latexmk is missing, OurTeX runs the engine twice directly and warns you. Afterwards it parses the `.log` for readable diagnostics. Nothing is sent over the network.
+For each build OurTeX picks an engine, then runs `latexmk` in the document's directory with `-interaction=nonstopmode -file-line-error -synctex=1`. latexmk handles repeated runs plus BibTeX, Biber and MakeIndex automatically. If latexmk is missing, OurTeX runs the engine twice directly and warns you.
+
+By default, all auxiliary files (`.aux`, `.log`, `.fls`, `.fdb_latexmk`, `.synctex.gz`, etc.) stay inside a `build/` folder beside your source file, and the finished PDF is copied beside your `.tex` file (so your source folder only contains `main.tex`, `main.pdf`, and `build/`). Add `build/` to your `.gitignore`. Note that SyncTeX data lives in `build/<name>.synctex.gz`, and some PDF viewers expect it beside the PDF.
+
+When you pass `-o <dir>`, OurTeX builds in a temporary folder, copies only the PDF into `<dir>`, saves `.synctex.gz` (or `.log` on failure) into `build/`, and deletes the temporary folder afterwards.
+
+Afterwards it parses the `.log` for readable diagnostics. Nothing is sent over the network.
 
 ```
 src/
   main.rs        CLI definition (clap)
-  commands/      compile/build, watch, open, doctor, engines
+  commands/      compile/build, watch, clean, open, doctor, engines
   compiler/      latexmk invocation and log parsing
   engines/       engine definitions, selection, supporting tools
 ```
@@ -168,8 +178,8 @@ cargo fmt
 1. Update the version in `Cargo.toml` and `CHANGELOG.md`, commit and push.
 2. Tag and push:
    ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v0.1.1
+   git push origin v0.1.1
    ```
 3. GitHub Actions builds all four targets, runs tests, creates the archives and `SHA256SUMS`, and publishes the GitHub Release. The workflow fails if the tag does not match the `Cargo.toml` version.
 
