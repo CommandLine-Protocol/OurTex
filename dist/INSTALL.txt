@@ -16,7 +16,7 @@ This archive contains the `ourtex` executable, the licences and these notes.
 
 First-run security warnings
 ---------------------------
-v0.1.0 binaries are not code-signed.
+v0.1.1 binaries are not code-signed.
   macOS:   if Gatekeeper blocks it, run:  xattr -d com.apple.quarantine /path/to/ourtex
            (or right-click > Open once).
   Windows: SmartScreen may warn. Choose "More info" > "Run anyway", or unblock the

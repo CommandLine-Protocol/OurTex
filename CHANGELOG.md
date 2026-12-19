@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 - 2026-12-19
+
+- Default builds now keep all auxiliary files inside `build/` beside the source and copy only the PDF next to the `.tex` file.
+- `-o/--output-dir` now writes only the PDF to the target directory, builds in a temporary folder that is always deleted afterwards (so `-o` builds start from scratch), copies SyncTeX to `build/` on success, and copies the `.log` to `build/` on failure.
+- Added `ourtex clean <file> [--all]` to remove allow-listed build artifacts from `build/` (and the PDF beside the source with `--all`), removing `build/` only if empty.
+- Log parsing now reads from the directory used for the build (`build/` or the temp folder) while keeping the `Full log:` hint pointed at `<source dir>/build/<stem>.log`.
+- `ourtex watch` now ignores the `build/` directory when snapshotting files.
+
 ## 0.1.0 - 2026-12-10
 
 First MVP release.
