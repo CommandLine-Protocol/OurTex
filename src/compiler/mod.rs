@@ -370,44 +370,42 @@ mod tests {
 
     #[test]
     fn plan_dirs_default_uses_build_subdir() {
-        let input = Path::new("/tmp/proj/main.tex");
-        let temp_root = Path::new("/tmp/sys");
-        let dirs = plan_dirs(input, None, temp_root);
+        let base = util::absolute(Path::new("proj"));
+        let input = base.join("main.tex");
+        let temp_root = util::absolute(Path::new("sys"));
+        let dirs = plan_dirs(&input, None, &temp_root);
+        let build = base.join("build");
 
-        assert_eq!(dirs.source_dir, PathBuf::from("/tmp/proj"));
-        assert_eq!(dirs.build_dir, PathBuf::from("/tmp/proj/build"));
-        assert_eq!(dirs.out_dir, PathBuf::from("/tmp/proj/build"));
-        assert_eq!(dirs.pdf_dest, PathBuf::from("/tmp/proj/main.pdf"));
-        assert_eq!(dirs.pdf_built, PathBuf::from("/tmp/proj/build/main.pdf"));
-        assert_eq!(dirs.log_built, PathBuf::from("/tmp/proj/build/main.log"));
-        assert_eq!(dirs.log_hint, PathBuf::from("/tmp/proj/build/main.log"));
-        assert_eq!(
-            dirs.synctex_built,
-            PathBuf::from("/tmp/proj/build/main.synctex.gz")
-        );
+        assert_eq!(dirs.source_dir, base);
+        assert_eq!(dirs.build_dir, build);
+        assert_eq!(dirs.out_dir, build);
+        assert_eq!(dirs.pdf_dest, base.join("main.pdf"));
+        assert_eq!(dirs.pdf_built, build.join("main.pdf"));
+        assert_eq!(dirs.log_built, build.join("main.log"));
+        assert_eq!(dirs.log_hint, build.join("main.log"));
+        assert_eq!(dirs.synctex_built, build.join("main.synctex.gz"));
         assert_eq!(dirs.temp_dir, None);
     }
 
     #[test]
     fn plan_dirs_with_output_dir_uses_temp_dir() {
-        let input = Path::new("/tmp/proj/paper.tex");
-        let out = Path::new("/tmp/out");
-        let temp_root = Path::new("/tmp/sys");
-        let dirs = plan_dirs(input, Some(out), temp_root);
+        let base = util::absolute(Path::new("proj"));
+        let input = base.join("paper.tex");
+        let out = util::absolute(Path::new("out"));
+        let temp_root = util::absolute(Path::new("sys"));
+        let dirs = plan_dirs(&input, Some(&out), &temp_root);
+        let build = base.join("build");
 
-        let expected_temp = PathBuf::from(format!("/tmp/sys/ourtex-{}-paper", std::process::id()));
-        assert_eq!(dirs.source_dir, PathBuf::from("/tmp/proj"));
-        assert_eq!(dirs.build_dir, PathBuf::from("/tmp/proj/build"));
+        let expected_temp = temp_root.join(format!("ourtex-{}-paper", std::process::id()));
+        assert_eq!(dirs.source_dir, base);
+        assert_eq!(dirs.build_dir, build);
         assert_eq!(dirs.out_dir, expected_temp);
-        assert_eq!(dirs.pdf_dest, PathBuf::from("/tmp/out/paper.pdf"));
+        assert_eq!(dirs.pdf_dest, out.join("paper.pdf"));
         assert_eq!(dirs.pdf_built, expected_temp.join("paper.pdf"));
         assert_eq!(dirs.log_built, expected_temp.join("paper.log"));
-        assert_eq!(dirs.log_hint, PathBuf::from("/tmp/proj/build/paper.log"));
+        assert_eq!(dirs.log_hint, build.join("paper.log"));
         assert_eq!(dirs.synctex_built, expected_temp.join("paper.synctex.gz"));
-        assert_eq!(
-            dirs.synctex_dest,
-            PathBuf::from("/tmp/proj/build/paper.synctex.gz")
-        );
+        assert_eq!(dirs.synctex_dest, build.join("paper.synctex.gz"));
         assert_eq!(dirs.temp_dir, Some(expected_temp));
     }
 }
