@@ -36,7 +36,11 @@ fn walk(dir: &Path, skip_pdf: &Path, skip_dir: Option<&Path>, depth: usize, map:
             continue;
         };
         if kind.is_dir() {
-            if name.starts_with('.') || name == "target" || name == "node_modules" {
+            if name.starts_with('.')
+                || name == "build"
+                || name == "target"
+                || name == "node_modules"
+            {
                 continue;
             }
             if let (Some(skip), Ok(canon)) = (skip_dir, path.canonicalize()) {
@@ -112,5 +116,31 @@ pub fn run(args: WatchArgs) -> Result<()> {
             build(&mut opened);
             known = snapshot(&root, &pdf, skip_dir.as_deref());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_ignores_build_dir() {
+        let root = std::env::temp_dir().join(format!("ourtex-watch-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let build = root.join("build");
+        fs::create_dir_all(&build).unwrap();
+        let tex = root.join("main.tex");
+        let built_pdf = build.join("main.pdf");
+        let built_tex = build.join("generated.tex");
+        fs::write(&tex, "hi").unwrap();
+        fs::write(&built_pdf, "pdf").unwrap();
+        fs::write(&built_tex, "tex").unwrap();
+
+        let snap = snapshot(&root, &root.join("main.pdf"), None);
+        assert!(snap.contains_key(&tex));
+        assert!(!snap.contains_key(&built_pdf));
+        assert!(!snap.contains_key(&built_tex));
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

@@ -75,6 +75,8 @@ pub fn tool_version(path: &Path, arg: &str) -> Option<String> {
 pub fn absolute(path: &Path) -> PathBuf {
     if path.is_absolute() {
         path.to_path_buf()
+    } else if path == Path::new(".") {
+        env::current_dir().unwrap_or_else(|_| path.to_path_buf())
     } else {
         env::current_dir()
             .map(|cwd| cwd.join(path))
