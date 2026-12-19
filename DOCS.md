@@ -1,6 +1,6 @@
 # OurTeX Public Documentation Guide
 
-This document lists all information that should be presented to the public (website, docs site, README, or release notes) so users can correctly install, verify, and use OurTeX (v0.1.1).
+This document lists all information that should be presented to the public (website, docs site, README, or release notes) so users can correctly install, verify, and use OurTeX (v0.2.0).
 
 ---
 
@@ -47,7 +47,7 @@ Both scripts install into a user-writable folder (no administrator rights needed
   ```
   - Default install location: `~/.local/bin`
   - Environment variables:
-    - `OURTEX_VERSION` — release tag to pin, e.g. `v0.1.1` (default: `latest`)
+    - `OURTEX_VERSION` — release tag to pin, e.g. `v0.2.0` (default: `latest`)
     - `OURTEX_INSTALL_DIR` — custom install directory (default: `~/.local/bin`)
     - `OURTEX_REPO` — GitHub repository (default: `CommandLine-Protocol/OurTex`)
     - `OURTEX_NO_MODIFY_PATH=1` — do not edit shell startup files

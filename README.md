@@ -49,7 +49,7 @@ The scripts detect your OS and architecture, download the matching release, **ve
 | macOS Intel | `ourtex-macos-x86_64.tar.gz` | `~/.local/bin` |
 | Linux x86_64 | `ourtex-linux-x86_64.tar.gz` | `~/.local/bin` |
 
-Installer options: `OURTEX_VERSION=v0.1.1` (pin a release), `OURTEX_INSTALL_DIR=...`, `OURTEX_NO_MODIFY_PATH=1`.
+Installer options: `OURTEX_VERSION=v0.2.0` (pin a release), `OURTEX_INSTALL_DIR=...`, `OURTEX_NO_MODIFY_PATH=1`.
 
 ### Manual install
 
@@ -95,7 +95,7 @@ A smaller install works too, but then missing packages must be added with `tlmgr
 
 ### First-run security warnings
 
-v0.1.1 binaries are **not code-signed or notarized** yet, so your OS may warn you:
+v0.2.0 binaries are **not code-signed or notarized** yet, so your OS may warn you:
 
 - **macOS (Gatekeeper):** the install script clears the quarantine flag. For a manual download run `xattr -d com.apple.quarantine ./ourtex`, or right-click the binary and choose **Open** once.
 - **Windows (SmartScreen):** choose **More info → Run anyway**, or run `Unblock-File .\ourtex.exe`. The install script unblocks the file for you.
@@ -197,8 +197,8 @@ cargo fmt
 1. Update the version in `Cargo.toml` and `CHANGELOG.md`, commit and push.
 2. Tag and push:
    ```bash
-   git tag v0.1.1
-   git push origin v0.1.1
+   git tag v0.2.0
+   git push origin v0.2.0
    ```
 3. GitHub Actions builds all four targets, runs tests, creates the archives and `SHA256SUMS`, and publishes the GitHub Release. The workflow fails if the tag does not match the `Cargo.toml` version.
 
