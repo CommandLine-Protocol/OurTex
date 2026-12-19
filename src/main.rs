@@ -55,6 +55,16 @@ enum Command {
         /// The PDF to open (a .tex path opens its PDF)
         file: PathBuf,
     },
+    /// Update ourtex itself (the only command that uses the network)
+    Update {
+        /// Only report whether a newer release exists
+        #[arg(long, conflicts_with = "tag")]
+        check: bool,
+
+        /// Install a specific release, older ones included
+        #[arg(long = "version", value_name = "vX.Y.Z")]
+        tag: Option<String>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -67,6 +77,7 @@ fn main() -> ExitCode {
         Command::Doctor => commands::doctor::run(),
         Command::Engines => commands::engines::run(),
         Command::Open { file } => commands::open::run(&file),
+        Command::Update { check, tag } => commands::update::run(check, tag.as_deref()),
     };
 
     match result {

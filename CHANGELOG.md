@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added `ourtex update`: `--check` reports a newer release, `update` installs it and `update --version vX.Y.Z` installs a specific one. It asks for confirmation, verifies the SHA-256 checksum, and only replaces script installs.
+- The install scripts now write a `.ourtex-install` marker beside the binary.
+
 ## 0.1.1 - 2026-12-19
 
 - Default builds now keep all auxiliary files inside `build/` beside the source and copy only the PDF next to the `.tex` file.

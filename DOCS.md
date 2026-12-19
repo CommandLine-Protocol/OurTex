@@ -9,8 +9,8 @@ This document lists all information that should be presented to the public (webs
 - **One-line pitch:** Write LaTeX. Compile locally. Open your PDF.
 - **What it is:** A free, open-source, cross-platform CLI that compiles LaTeX documents locally on the user's computer, with no accounts, no subscriptions, no cloud compilation, and no usage limits.
 - **What it is not:** Not a new TeX engine and not an IDE. It drives the user's installed TeX distribution (`latexmk`, `pdflatex`, `xelatex`, `lualatex`).
-- **Offline:** Works fully offline once OurTeX and TeX Live are installed.
-- **Privacy:** Nothing is sent over the network.
+- **Offline:** Works fully offline once OurTeX and TeX Live are installed (only `ourtex update` needs a connection).
+- **Privacy:** Nothing is sent over the network unless you run `ourtex update`, which contacts GitHub. There are no automatic update checks.
 - **Licence:** Dual-licensed under MIT or Apache-2.0. TeX Live is not bundled and has its own licences.
 
 ---
@@ -126,6 +126,7 @@ Note that input paths accept either `main.tex` or `main` (without the `.tex` ext
 | `ourtex open <file>` | Open an existing PDF in the default viewer (passing a `.tex` path opens its PDF) |
 | `ourtex engines` | Show available compilation engines (`pdflatex`, `xelatex`, `lualatex`) |
 | `ourtex doctor` | Check the installation and dependencies |
+| `ourtex update [--check] [--version <vX.Y.Z>]` | Update OurTeX itself after asking for confirmation; `--check` only reports. See the README's "Updating" section for which installs qualify |
 
 Options shared by `compile`, `build`, and `watch`:
 

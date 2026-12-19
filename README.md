@@ -61,6 +61,24 @@ Download an archive from the [Releases](https://github.com/CommandLine-Protocol/
 cargo install --git https://github.com/CommandLine-Protocol/OurTex
 ```
 
+### Updating
+
+```bash
+ourtex update --check            # is there a newer release? changes nothing
+ourtex update                    # install the latest release
+ourtex update --version v0.2.0   # install a specific release, older ones included
+```
+
+OurTeX never checks for updates on its own. `ourtex update` asks "Are you sure?" before it replaces anything, verifies the SHA-256 checksum, and leaves your current binary in place if anything fails. It uses your system's `curl` and `tar`.
+
+It updates installs made by the install scripts, including any `ourtex` in their default folder. It will not touch other copies:
+
+- installed with `cargo install`: run `cargo install --git https://github.com/CommandLine-Protocol/OurTex --force`
+- installed by a package manager: update it there
+- script install in a custom folder, made before this feature: run the install script once more with the same `OURTEX_INSTALL_DIR`
+
+Releases up to v0.1.1 have no `update` command; upgrade those with the install script. Set `OURTEX_BASE_URL` to update from a mirror, which must hold the release files, `SHA256SUMS` and a `VERSION` file containing the latest tag.
+
 ### Install a TeX distribution
 
 OurTeX does not bundle TeX. Install **TeX Live** once:
@@ -96,6 +114,7 @@ ourtex clean main.tex --all                  # also remove main.pdf
 ourtex open main.pdf                         # open a PDF in your default viewer
 ourtex engines                               # list engines and what is installed
 ourtex doctor                                # check TeX installation and tools
+ourtex update                                # update OurTeX itself (see Updating)
 ```
 
 Useful options for `compile`, `build` and `watch`:
@@ -152,12 +171,12 @@ By default, all auxiliary files (`.aux`, `.log`, `.fls`, `.fdb_latexmk`, `.synct
 
 When you pass `-o <dir>`, OurTeX builds in a temporary folder, copies only the PDF into `<dir>`, saves `.synctex.gz` (or `.log` on failure) into `build/`, and deletes the temporary folder afterwards.
 
-Afterwards it parses the `.log` for readable diagnostics. Nothing is sent over the network.
+Afterwards it parses the `.log` for readable diagnostics. Nothing is sent over the network; only `ourtex update`, which you run yourself, connects to GitHub.
 
 ```
 src/
   main.rs        CLI definition (clap)
-  commands/      compile/build, watch, clean, open, doctor, engines
+  commands/      compile/build, watch, clean, open, doctor, engines, update
   compiler/      latexmk invocation and log parsing
   engines/       engine definitions, selection, supporting tools
 ```
