@@ -6,7 +6,7 @@ OurTeX is a free, open-source, cross-platform command-line tool that compiles La
 
 - No subscriptions, no paid tiers, no compile-time or usage limits
 - No accounts, no cloud compilation
-- Works offline once OurTeX and TeX Live are installed
+- Works offline once OurTeX and TeX Live are installed; a failed or offline update check is silent and never affects a build
 - Windows, macOS and Linux
 - Works great with AI assistants: let one write your `.tex`, then build it locally
 
@@ -67,11 +67,14 @@ cargo install --git https://github.com/CommandLine-Protocol/OurTex
 ourtex update --check            # is there a newer release? changes nothing
 ourtex update                    # install the latest release
 ourtex update --version v0.2.0   # install a specific release, older ones included
+ourtex update --yes              # do not ask first (-y); required in scripts
 ```
 
-OurTeX never checks for updates on its own. `ourtex update` asks "Are you sure?" before it replaces anything, verifies the SHA-256 checksum, and leaves your current binary in place if anything fails. It uses your system's `curl` and `tar`.
+`ourtex update` asks "Are you sure?" before it replaces anything, verifies the SHA-256 checksum, and leaves your current binary in place if anything fails. Without a terminal to ask on, it stops with exit code 2 unless you pass `--yes`. It needs `curl` and `tar` on your PATH; `ourtex doctor` shows whether you have them.
 
-It updates installs made by the install scripts, including any `ourtex` in their default folder. It will not touch other copies:
+**Update notice.** At most once every 72 hours, `compile`, `build`, `doctor` or `watch` asks GitHub whether a newer release exists. It never downloads or installs anything by itself. If there is a newer release, OurTeX prints one line after the command's output (`watch` prints it once, at startup). The check runs in the background and gives up after 2 seconds. It is skipped in CI, when output is not a terminal, and for copies that `ourtex update` cannot replace (listed below). Set `OURTEX_NO_UPDATE_CHECK=1` to turn it off.
+
+`ourtex update` works on installs made by the install scripts, including any `ourtex` in their default folder. It will not touch other copies:
 
 - installed with `cargo install`: run `cargo install --git https://github.com/CommandLine-Protocol/OurTex --force`
 - installed by a package manager: update it there
@@ -152,7 +155,7 @@ error: compilation failed (1 error)
 |---|---|
 | 0 | success |
 | 1 | compilation or runtime failure |
-| 2 | usage problem or missing dependency (file not found, no TeX installed) |
+| 2 | usage problem or missing dependency (file not found, no TeX installed, `update` without a terminal or `--yes`) |
 
 ## VS Code
 
@@ -171,7 +174,7 @@ By default, all auxiliary files (`.aux`, `.log`, `.fls`, `.fdb_latexmk`, `.synct
 
 When you pass `-o <dir>`, OurTeX builds in a temporary folder, copies only the PDF into `<dir>`, saves `.synctex.gz` (or `.log` on failure) into `build/`, and deletes the temporary folder afterwards.
 
-Afterwards it parses the `.log` for readable diagnostics. Nothing is sent over the network; only `ourtex update`, which you run yourself, connects to GitHub.
+Afterwards it parses the `.log` for readable diagnostics. Your documents never leave your computer. OurTeX connects to GitHub only when you run `ourtex update`, and at most once every 72 hours to ask whether a newer release exists (see [Updating](#updating)).
 
 ```
 src/

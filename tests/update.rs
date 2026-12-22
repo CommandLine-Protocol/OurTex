@@ -8,6 +8,9 @@ use std::process::{Command, Output, Stdio};
 
 use sha2::{Digest, Sha256};
 
+#[cfg(unix)]
+mod common;
+
 const EXE: &str = if cfg!(windows) {
     "ourtex.exe"
 } else {
@@ -91,12 +94,20 @@ impl Fixture {
         format!("file:///{}", path.trim_start_matches('/'))
     }
 
-    fn run(&self, args: &[&str], answer: &str) -> Output {
+    fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(&self.exe);
         command
             .arg("update")
             .args(args)
             .env("OURTEX_BASE_URL", self.url())
+            .env("OURTEX_CACHE_DIR", self.root.join("cache"));
+        command
+    }
+
+    /// Run without a terminal, with `input` on stdin.
+    fn run(&self, args: &[&str], input: &str) -> Output {
+        let mut command = self.command(args);
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -109,8 +120,8 @@ impl Fixture {
                 other => break other.unwrap(),
             }
         };
-        // Ignore a broken pipe: refusals exit without reading the answer.
-        let _ = child.stdin.take().unwrap().write_all(answer.as_bytes());
+        // Ignore a broken pipe: nothing reads this input.
+        let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
         child.wait_with_output().unwrap()
     }
 
@@ -164,26 +175,82 @@ fn check_reports_and_changes_nothing() {
 }
 
 #[test]
+fn yes_flag_skips_the_prompt() {
+    for flag in ["-y", "--yes"] {
+        let f = Fixture::new(flag);
+        f.publish(NEW);
+        let out = f.run(&[flag], "");
+        assert!(out.status.success(), "{}", text(&out));
+        assert!(!text(&out).contains("Are you sure"), "{}", text(&out));
+        assert_eq!(f.version(), format!("ourtex {NEW}"));
+        assert_eq!(leftovers(f.exe.parent().unwrap()), 0);
+    }
+}
+
+#[test]
+fn without_a_terminal_yes_is_required() {
+    let f = Fixture::new("pipe");
+    f.publish(NEW);
+    for input in ["", "y\n"] {
+        let out = f.run(&[], input);
+        assert_eq!(out.status.code(), Some(2), "{input:?}: {}", text(&out));
+        assert!(
+            text(&out)
+                .contains("Not running interactively; pass --yes to update without a prompt."),
+            "{}",
+            text(&out)
+        );
+        assert!(f.unchanged());
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn updates_after_yes() {
     let f = Fixture::new("yes");
     f.publish(NEW);
-    let out = f.run(&[], "y\n");
-    assert!(out.status.success(), "{}", text(&out));
-    assert!(text(&out).contains("Are you sure"));
+    let (status, shown) = common::on_terminal(&mut f.command(&[]), "y\n");
+    assert!(status.success(), "{shown}");
+    assert!(shown.contains("Are you sure"), "{shown}");
     assert_eq!(f.version(), format!("ourtex {NEW}"));
     assert_eq!(leftovers(f.exe.parent().unwrap()), 0);
 }
 
+#[cfg(unix)]
 #[test]
 fn anything_but_yes_cancels() {
     let f = Fixture::new("no");
     f.publish(NEW);
-    for answer in ["", "\n", "n\n", "sure\n"] {
-        let out = f.run(&[], answer);
-        assert_eq!(out.status.code(), Some(1), "{answer:?}: {}", text(&out));
-        assert!(text(&out).contains("cancelled"), "{}", text(&out));
+    for answer in ["\n", "n\n", "sure\n"] {
+        let (status, shown) = common::on_terminal(&mut f.command(&[]), answer);
+        assert_eq!(status.code(), Some(1), "{answer:?}: {shown}");
+        assert!(shown.contains("cancelled"), "{shown}");
         assert!(f.unchanged());
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn names_a_missing_tool() {
+    let f = Fixture::new("tools");
+    f.publish(NEW);
+    let bin = f.root.join("tools");
+    fs::create_dir_all(&bin).unwrap();
+    for (present, missing) in [("tar", "curl"), ("curl", "tar")] {
+        let link = bin.join(present);
+        std::os::unix::fs::symlink("/bin/sh", &link).unwrap();
+        for args in [&["--yes"][..], &["--check"]] {
+            let out = f.command(args).env("PATH", &bin).output().unwrap();
+            assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+            assert!(
+                text(&out).contains(&format!("`{missing}` was not found")),
+                "{}",
+                text(&out)
+            );
+        }
+        fs::remove_file(link).unwrap();
+    }
+    assert!(f.unchanged());
 }
 
 #[test]
@@ -191,11 +258,11 @@ fn installs_a_requested_older_version() {
     let f = Fixture::new("older");
     f.publish("0.1.0");
     // A plain update never downgrades.
-    let out = f.run(&[], "y\n");
+    let out = f.run(&["--yes"], "");
     assert!(text(&out).contains("up to date"), "{}", text(&out));
     assert!(f.unchanged());
 
-    let out = f.run(&["--version", "v0.1.0"], "y\n");
+    let out = f.run(&["--yes", "--version", "v0.1.0"], "");
     assert!(out.status.success(), "{}", text(&out));
     assert!(text(&out).contains("has no `update` command"));
     assert_eq!(f.version(), "ourtex 0.1.0");
@@ -221,7 +288,7 @@ fn checksum_mismatch_keeps_the_old_binary() {
         format!("{} {file}", "0".repeat(64)),
     )
     .unwrap();
-    let out = f.run(&[], "y\n");
+    let out = f.run(&["--yes"], "");
     assert_eq!(out.status.code(), Some(1));
     assert!(text(&out).contains("checksum mismatch"), "{}", text(&out));
     assert!(f.unchanged());
@@ -231,7 +298,7 @@ fn checksum_mismatch_keeps_the_old_binary() {
 #[test]
 fn failed_download_keeps_the_old_binary() {
     let f = Fixture::new("offline");
-    let out = f.run(&["--version", "v99.0.0"], "y\n");
+    let out = f.run(&["--yes", "--version", "v99.0.0"], "");
     assert_eq!(out.status.code(), Some(1));
     assert!(text(&out).contains("download of"), "{}", text(&out));
     assert!(f.unchanged());
@@ -246,7 +313,7 @@ fn failed_download_keeps_the_old_binary() {
 fn wrong_version_in_the_archive_is_rejected() {
     let f = Fixture::new("wrong");
     f.publish(NEW);
-    let out = f.run(&["--version", "v98.0.0"], "y\n");
+    let out = f.run(&["--yes", "--version", "v98.0.0"], "");
     assert_eq!(out.status.code(), Some(1));
     assert!(
         text(&out).contains("expected ourtex v98.0.0"),
@@ -259,7 +326,7 @@ fn wrong_version_in_the_archive_is_rejected() {
 #[test]
 fn rejects_a_malformed_version() {
     let f = Fixture::new("malformed");
-    let out = f.run(&["--version", "latest"], "y\n");
+    let out = f.run(&["--yes", "--version", "latest"], "");
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out).contains("not a version"));
 }
@@ -269,7 +336,7 @@ fn refuses_unrecognised_installs() {
     let f = Fixture::new("unknown");
     f.publish(NEW);
     fs::remove_file(f.exe.with_file_name(".ourtex-install")).unwrap();
-    let out = f.run(&[], "y\n");
+    let out = f.run(&["--yes"], "");
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out).contains("not installed by"), "{}", text(&out));
     assert!(f.unchanged());
@@ -284,7 +351,7 @@ fn refuses_cargo_installs() {
         "[v1]\n\"ourtex 0.1.1 (git+https://example.invalid)\" = [\"ourtex\"]\n",
     )
     .unwrap();
-    let out = f.run(&[], "y\n");
+    let out = f.run(&["--yes"], "");
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out).contains("cargo install --git"), "{}", text(&out));
     assert!(f.unchanged());

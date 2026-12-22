@@ -1,21 +1,27 @@
 //! `ourtex update`: replace the running binary with a verified release.
 //!
-//! This is the only part of OurTeX that uses the network, and only when asked.
-//! Downloads go through the system `curl` and `tar`, so no TLS stack is linked in.
+//! Together with the periodic check in `notice`, which shares the lookup here,
+//! this is the only part of OurTeX that uses the network. Downloads go through
+//! the system `curl` and `tar`, so no TLS stack is linked in.
 
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
+use super::notice;
 use crate::error::{Error, Result};
-use crate::ui;
+use crate::{ui, util};
 
-const REPO: &str = "CommandLine-Protocol/OurTex";
+/// System tools that `update` runs.
+pub const TOOLS: [&str; 2] = ["curl", "tar"];
+/// How long an update asked for by the user may spend on one request.
+const PATIENT: Duration = Duration::from_secs(600);
 /// Written beside the binary by `install.sh` / `install.ps1`.
 const MARKER: &str = ".ourtex-install";
 /// Download release files from here instead of GitHub (mirrors, testing).
@@ -31,7 +37,7 @@ const LAST_WITHOUT_UPDATE: Version = Version {
     pre: None,
 };
 
-pub fn run(check: bool, requested: Option<&str>) -> Result<()> {
+pub fn run(check: bool, requested: Option<&str>, yes: bool) -> Result<()> {
     let current = Version::parse(env!("CARGO_PKG_VERSION"))
         .ok_or_else(|| Error::failed("this build has an unreadable version number"))?;
     let requested = match requested {
@@ -44,8 +50,9 @@ pub fn run(check: bool, requested: Option<&str>) -> Result<()> {
 
     // Refuse before touching the network.
     let exe = if check { None } else { Some(updatable_exe()?) };
+    require_tools()?;
 
-    let base = env::var(BASE_URL_VAR).ok().filter(|b| !b.is_empty());
+    let base = base_url();
     if let Some(base) = &base {
         ui::warn(format!(
             "{BASE_URL_VAR} is set; using {base} instead of GitHub"
@@ -54,7 +61,13 @@ pub fn run(check: bool, requested: Option<&str>) -> Result<()> {
 
     let target = match &requested {
         Some(v) => v.clone(),
-        None => latest(base.as_deref())?,
+        None => {
+            let found = latest(base.as_deref(), PATIENT);
+            if check {
+                notice::record(found.as_ref().ok());
+            }
+            found?
+        }
     };
 
     let Some(exe) = exe else {
@@ -79,10 +92,12 @@ pub fn run(check: bool, requested: Option<&str>) -> Result<()> {
             "ourtex {target} has no `update` command; you will need the install script to upgrade again"
         ));
     }
-    confirm(&format!(
-        "Are you sure you want to replace ourtex {current} with {target} at {}?",
-        exe.display()
-    ))?;
+    if !yes {
+        confirm(&format!(
+            "Are you sure you want to replace ourtex {current} with {target} at {}?",
+            exe.display()
+        ))?;
+    }
 
     install(&exe, &target, base.as_deref())?;
     ui::success(format!("Updated ourtex {current} -> {target}"));
@@ -90,6 +105,11 @@ pub fn run(check: bool, requested: Option<&str>) -> Result<()> {
 }
 
 fn confirm(question: &str) -> Result<()> {
+    if !io::stdin().is_terminal() {
+        return Err(Error::usage(
+            "Not running interactively; pass --yes to update without a prompt.",
+        ));
+    }
     print!("{question} [y/N] ");
     io::stdout().flush()?;
     let mut answer = String::new();
@@ -106,7 +126,7 @@ fn confirm(question: &str) -> Result<()> {
 // ---- which install is this? -------------------------------------------------
 
 /// The running binary, if it is one we are allowed to replace.
-fn updatable_exe() -> Result<PathBuf> {
+pub fn updatable_exe() -> Result<PathBuf> {
     let exe = plain(env::current_exe()?.canonicalize()?);
     let dir = exe
         .parent()
@@ -115,7 +135,8 @@ fn updatable_exe() -> Result<PathBuf> {
     if installed_by_cargo(dir) {
         return Err(
             Error::usage("this ourtex was installed with `cargo install`").with_hint(format!(
-                "Update it with:  cargo install --git https://github.com/{REPO} --force"
+                "Update it with:  cargo install --git {} --force",
+                env!("CARGO_PKG_REPOSITORY")
             )),
         );
     }
@@ -173,28 +194,69 @@ fn plain(path: PathBuf) -> PathBuf {
 
 // ---- finding and fetching releases ------------------------------------------
 
-/// A system tool. Windows ships `curl` and `tar` in System32; a `tar` found on
-/// `PATH` there may be GNU tar, which cannot read zip files.
-fn tool(name: &str) -> Command {
+/// `owner/repo`, taken from `repository` in `Cargo.toml`.
+fn repo() -> &'static str {
+    parse_repo(env!("CARGO_PKG_REPOSITORY"))
+        .expect("`repository` in Cargo.toml is a https://github.com/owner/repo URL")
+}
+
+fn parse_repo(url: &str) -> Option<&str> {
+    let path = url.strip_prefix("https://github.com/")?;
+    let path = path.trim_end_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let (owner, name) = path.split_once('/')?;
+    (!owner.is_empty() && !name.is_empty() && !name.contains('/')).then_some(path)
+}
+
+/// The mirror to use instead of GitHub, if one is set.
+pub fn base_url() -> Option<String> {
+    env::var(BASE_URL_VAR).ok().filter(|b| !b.is_empty())
+}
+
+/// Find a system tool. Windows ships `curl` and `tar` in System32; a `tar` found
+/// on `PATH` there may be GNU tar, which cannot read zip files.
+pub fn locate(name: &str) -> Option<PathBuf> {
     if cfg!(windows) {
         if let Some(root) = env::var_os("SystemRoot") {
             let path = PathBuf::from(root)
                 .join("System32")
                 .join(format!("{name}.exe"));
             if path.is_file() {
-                return Command::new(path);
+                return Some(path);
             }
         }
     }
-    Command::new(name)
+    util::find_in_path(name)
+}
+
+/// Fail early, naming the first of `TOOLS` that is not installed.
+fn require_tools() -> Result<()> {
+    match TOOLS.iter().find(|name| locate(name).is_none()) {
+        None => Ok(()),
+        Some(name) => Err(
+            Error::missing(format!("`{name}` was not found on your PATH"))
+                .with_hint(format!("`ourtex update` needs {}.", TOOLS.join(" and "))),
+        ),
+    }
+}
+
+fn tool(name: &str) -> Command {
+    Command::new(locate(name).unwrap_or_else(|| name.into()))
+}
+
+fn output(mut command: Command, name: &str) -> Result<Output> {
+    command
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| Error::missing(format!("cannot run {name}: {e}")))
 }
 
 /// Run a tool to completion and return its standard output.
-fn capture(mut command: Command, name: &str, what: &str) -> Result<String> {
-    let out = command
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| Error::missing(format!("cannot run {name}: {e}")))?;
+fn capture(command: Command, name: &str, what: &str) -> Result<String> {
+    stdout_of(&output(command, name)?, what)
+}
+
+fn stdout_of(out: &Output, what: &str) -> Result<String> {
     if !out.status.success() {
         let mut error = Error::failed(format!("{what} failed"));
         let detail = String::from_utf8_lossy(&out.stderr).trim().to_string();
@@ -206,9 +268,12 @@ fn capture(mut command: Command, name: &str, what: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-fn curl(mirror: bool) -> Command {
+fn curl(mirror: bool, limit: Duration) -> Command {
     let mut command = tool("curl");
-    command.args(["-fsS", "--connect-timeout", "20", "--max-time", "600"]);
+    let connect = limit.min(Duration::from_secs(20));
+    command
+        .args(["-fsS", "--connect-timeout", &connect.as_secs().to_string()])
+        .args(["--max-time", &limit.as_secs().to_string()]);
     if !mirror {
         command.args(["--proto", "=https"]);
     }
@@ -216,25 +281,29 @@ fn curl(mirror: bool) -> Command {
 }
 
 /// The newest release. GitHub redirects `releases/latest` to its tag, which
-/// avoids the API's rate limit. A mirror states it in a `VERSION` file.
-fn latest(base: Option<&str>) -> Result<Version> {
+/// avoids the API's rate limit; following redirects also covers a renamed
+/// repository. A mirror states the version in a `VERSION` file.
+pub fn latest(base: Option<&str>, limit: Duration) -> Result<Version> {
     let what = "looking up the latest release";
     let found = match base {
         Some(base) => {
-            let mut command = curl(true);
+            let mut command = curl(true, limit);
             command.arg("-L").arg(format!("{base}/VERSION"));
             capture(command, "curl", what)?
         }
         None => {
-            let mut command = curl(false);
+            let mut command = curl(false, limit);
             command
                 .args(["-o", if cfg!(windows) { "NUL" } else { "/dev/null" }])
-                .args(["-w", "%{redirect_url}"])
-                .arg(format!("https://github.com/{REPO}/releases/latest"));
-            let url = capture(command, "curl", what)?;
-            url.split_once("/releases/tag/")
-                .map(|(_, tag)| tag.to_string())
-                .unwrap_or_default()
+                .args(["-IL", "-w", "%{url_effective}"])
+                .arg(format!("https://github.com/{}/releases/latest", repo()));
+            let out = output(command, "curl")?;
+            // The redirect already names the tag, so it counts even if loading
+            // the release page itself then fails or times out.
+            match String::from_utf8_lossy(&out.stdout).split_once("/releases/tag/") {
+                Some((_, tag)) => tag.to_string(),
+                None => stdout_of(&out, what).map(|_| String::new())?,
+            }
         }
     };
     Version::parse(found.trim())
@@ -242,7 +311,7 @@ fn latest(base: Option<&str>) -> Result<Version> {
 }
 
 fn download(url: &str, to: &Path, mirror: bool) -> Result<()> {
-    let mut command = curl(mirror);
+    let mut command = curl(mirror, PATIENT);
     command.arg("-L").arg("-o").arg(to).arg(url);
     capture(command, "curl", &format!("download of {url}")).map(|_| ())
 }
@@ -257,7 +326,8 @@ fn asset_name() -> Result<&'static str> {
         ("windows", _) => Ok("ourtex-windows-x86_64"),
         (os, arch) => Err(
             Error::usage(format!("no prebuilt binary for {os}/{arch}")).with_hint(format!(
-                "Build from source:  cargo install --git https://github.com/{REPO}"
+                "Build from source:  cargo install --git {}",
+                env!("CARGO_PKG_REPOSITORY")
             )),
         ),
     }
@@ -293,7 +363,7 @@ fn install(exe: &Path, target: &Version, base: Option<&str>) -> Result<()> {
 
     let url = match base {
         Some(base) => base.to_string(),
-        None => format!("https://github.com/{REPO}/releases/download/{target}"),
+        None => format!("https://github.com/{}/releases/download/{target}", repo()),
     };
     let archive_path = staging.0.join(&archive);
     let sums_path = staging.0.join("SHA256SUMS");
@@ -394,7 +464,7 @@ fn remove_old_binaries(dir: &Path) {
 // ---- versions ---------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Version {
+pub struct Version {
     core: (u64, u64, u64),
     pre: Option<String>,
 }
@@ -402,7 +472,7 @@ struct Version {
 impl Version {
     /// `v1.2.3` or `1.2.3`, with an optional `-rc.1` style suffix. Strict,
     /// because the result goes into a download URL.
-    fn parse(text: &str) -> Option<Self> {
+    pub fn parse(text: &str) -> Option<Self> {
         let text = text.strip_prefix('v').unwrap_or(text);
         let (core, pre) = match text.split_once('-') {
             Some((core, pre)) => (core, Some(pre)),
@@ -430,6 +500,10 @@ impl Version {
             core,
             pre: pre.map(str::to_string),
         })
+    }
+
+    pub fn is_stable(&self) -> bool {
+        self.pre.is_none()
     }
 }
 
@@ -460,10 +534,29 @@ impl std::fmt::Display for Version {
 
 #[cfg(test)]
 mod tests {
-    use super::Version;
+    use super::{parse_repo, repo, Version};
 
     fn v(text: &str) -> Version {
         Version::parse(text).unwrap()
+    }
+
+    #[test]
+    fn repo_comes_from_cargo_toml() {
+        assert_eq!(
+            format!("https://github.com/{}", repo()),
+            env!("CARGO_PKG_REPOSITORY")
+        );
+        for url in ["https://github.com/a/b", "https://github.com/a/b.git/"] {
+            assert_eq!(parse_repo(url), Some("a/b"));
+        }
+        for bad in [
+            "",
+            "https://example.com/a/b",
+            "https://github.com/a",
+            "https://github.com/a/b/c",
+        ] {
+            assert_eq!(parse_repo(bad), None, "accepted {bad:?}");
+        }
     }
 
     #[test]

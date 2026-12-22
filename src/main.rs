@@ -55,7 +55,7 @@ enum Command {
         /// The PDF to open (a .tex path opens its PDF)
         file: PathBuf,
     },
-    /// Update ourtex itself (the only command that uses the network)
+    /// Update ourtex itself (asks before replacing anything)
     Update {
         /// Only report whether a newer release exists
         #[arg(long, conflicts_with = "tag")]
@@ -64,11 +64,20 @@ enum Command {
         /// Install a specific release, older ones included
         #[arg(long = "version", value_name = "vX.Y.Z")]
         tag: Option<String>,
+
+        /// Do not ask for confirmation
+        #[arg(short, long)]
+        yes: bool,
     },
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    // `watch` never returns, so it shows its own notice at startup.
+    let notice = match cli.command {
+        Command::Compile(_) | Command::Build(_) | Command::Doctor => commands::notice::start(),
+        _ => None,
+    };
     let result = match cli.command {
         Command::Compile(a) => commands::compile(a),
         Command::Build(a) => commands::build(a),
@@ -77,10 +86,10 @@ fn main() -> ExitCode {
         Command::Doctor => commands::doctor::run(),
         Command::Engines => commands::engines::run(),
         Command::Open { file } => commands::open::run(&file),
-        Command::Update { check, tag } => commands::update::run(check, tag.as_deref()),
+        Command::Update { check, tag, yes } => commands::update::run(check, tag.as_deref(), yes),
     };
 
-    match result {
+    let code = match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             if !e.message.is_empty() {
@@ -91,5 +100,9 @@ fn main() -> ExitCode {
             }
             ExitCode::from(e.code.clamp(1, 255) as u8)
         }
+    };
+    if let Some(notice) = notice {
+        notice.finish();
     }
+    code
 }
