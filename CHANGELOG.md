@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 - 2026-12-20
+## 0.2.0 - 2026-12-23
 
 - Added `ourtex update`: `--check` reports a newer release, `update` installs it and `update --version vX.Y.Z` installs a specific one. It asks for confirmation, verifies the SHA-256 checksum, and only replaces script installs.
 - Added an update notice: at most once every 72 hours, `compile`, `build`, `watch` and `doctor` ask GitHub in the background for the latest release and print one line if it is newer. Skipped in CI, without a terminal and for installs that cannot update themselves; `OURTEX_NO_UPDATE_CHECK=1` turns it off.
