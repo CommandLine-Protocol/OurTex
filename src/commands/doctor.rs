@@ -1,3 +1,4 @@
+use super::update;
 use crate::engines::{Engine, SUPPORT_TOOLS};
 use crate::error::{Error, Result};
 use crate::{ui, util};
@@ -47,6 +48,23 @@ pub fn run() -> Result<()> {
                 row(ui::status_ok("ok     "), tool.name, &version);
             }
             None => row(ui::status_warn("missing"), tool.name, tool.purpose),
+        }
+    }
+    for name in update::TOOLS {
+        match update::locate(name) {
+            Some(path) => {
+                let mut version = util::tool_version(&path, "--version").unwrap_or_default();
+                if name == "curl" {
+                    // It goes on to list every library it links to.
+                    version.truncate(version.find(" (").unwrap_or(version.len()));
+                }
+                row(ui::status_ok("ok     "), name, &version);
+            }
+            None => row(
+                ui::status_warn("missing"),
+                name,
+                "needed by `ourtex update` and the update notice",
+            ),
         }
     }
 

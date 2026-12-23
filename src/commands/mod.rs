@@ -3,7 +3,9 @@
 pub mod clean;
 pub mod doctor;
 pub mod engines;
+pub mod notice;
 pub mod open;
+pub mod update;
 pub mod watch;
 
 use std::path::PathBuf;

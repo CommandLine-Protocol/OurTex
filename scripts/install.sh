@@ -95,6 +95,8 @@ bin="$(find "$tmp" -type f -name ourtex | head -n 1)"
 mkdir -p "$INSTALL_DIR"
 cp "$bin" "${INSTALL_DIR}/ourtex"
 chmod +x "${INSTALL_DIR}/ourtex"
+# Tells `ourtex update` that it may replace this binary.
+printf 'install.sh\n' > "${INSTALL_DIR}/.ourtex-install"
 if [ "$os_name" = "macos" ] && command -v xattr >/dev/null 2>&1; then
   xattr -d com.apple.quarantine "${INSTALL_DIR}/ourtex" 2>/dev/null || true
 fi

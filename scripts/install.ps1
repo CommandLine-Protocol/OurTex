@@ -65,6 +65,8 @@ try {
   New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
   Copy-Item -Path $exe.FullName -Destination (Join-Path $InstallDir 'ourtex.exe') -Force
   Unblock-File -Path (Join-Path $InstallDir 'ourtex.exe') -ErrorAction SilentlyContinue
+  # Tells `ourtex update` that it may replace this binary.
+  Set-Content -Path (Join-Path $InstallDir '.ourtex-install') -Value 'install.ps1'
   Write-Host "Installed to $InstallDir\ourtex.exe"
 
   # 6. Add to the user PATH

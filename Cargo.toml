@@ -1,6 +1,6 @@
 [package]
 name = "ourtex"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.85"
 description = "Write LaTeX. Compile locally. Open your PDF. A free, open-source local LaTeX compilation CLI."
@@ -18,6 +18,10 @@ path = "src/main.rs"
 [dependencies]
 clap = { version = "4.4", features = ["derive"] }
 open = "5"
+sha2 = "0.10"
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2" # pseudo-terminals, to test what only shows on a terminal
 
 [profile.release]
 lto = true

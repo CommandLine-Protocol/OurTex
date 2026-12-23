@@ -1,6 +1,6 @@
 # OurTeX Public Documentation Guide
 
-This document lists all information that should be presented to the public (website, docs site, README, or release notes) so users can correctly install, verify, and use OurTeX (v0.1.1).
+This document lists all information that should be presented to the public (website, docs site, README, or release notes) so users can correctly install, verify, and use OurTeX (v0.2.0).
 
 ---
 
@@ -9,8 +9,12 @@ This document lists all information that should be presented to the public (webs
 - **One-line pitch:** Write LaTeX. Compile locally. Open your PDF.
 - **What it is:** A free, open-source, cross-platform CLI that compiles LaTeX documents locally on the user's computer, with no accounts, no subscriptions, no cloud compilation, and no usage limits.
 - **What it is not:** Not a new TeX engine and not an IDE. It drives the user's installed TeX distribution (`latexmk`, `pdflatex`, `xelatex`, `lualatex`).
-- **Offline:** Works fully offline once OurTeX and TeX Live are installed.
-- **Privacy:** Nothing is sent over the network.
+- **Offline:** Works fully offline once OurTeX and TeX Live are installed. Only `ourtex update` needs a connection; the automatic update check is silent when it fails and never affects a build.
+- **Privacy:** Documents never leave the user's computer. Apart from `ourtex update`, there is one automatic network check: at most once every 72 hours, a single anonymous lookup asks GitHub for the latest release. It sends no data about the user, project or machine beyond what an ordinary HTTPS request to GitHub reveals (such as the IP address), and it never downloads or installs anything.
+  - **When it runs:** with `compile`, `build`, `watch` and `doctor`, in the background, for at most 2 seconds. It is skipped in CI (`CI` is set), when stderr is not a terminal, and for installs that `ourtex update` cannot replace.
+  - **What it shows:** one line on stderr if a newer stable release exists.
+  - **Turn it off:** set `OURTEX_NO_UPDATE_CHECK=1`.
+  - **Cache file:** `update-check`, holding the time of the last check and the latest version seen, in `$XDG_CACHE_HOME/ourtex` or `~/.cache/ourtex` (Linux), `~/Library/Caches/ourtex` (macOS) or `%LOCALAPPDATA%\ourtex` (Windows). It is safe to delete.
 - **Licence:** Dual-licensed under MIT or Apache-2.0. TeX Live is not bundled and has its own licences.
 
 ---
@@ -32,6 +36,7 @@ This document lists all information that should be presented to the public (webs
   - Note: Smaller TeX installs work too, but missing packages must be installed manually (e.g. with `tlmgr`).
 - **Recommended helper:** `latexmk` (handles repeated passes, BibTeX, Biber, and MakeIndex automatically). If missing, OurTeX falls back to running the engine twice directly and prints a warning.
 - **For the shell installer (macOS/Linux):** `curl` or `wget`, `sha256sum` or `shasum`, `tar`, and `uname`.
+- **For `ourtex update` and the update notice:** `curl` and `tar` on `PATH` (Windows 10 and later include both). Without them `ourtex update` exits with code `2` and names the missing tool, and the notice is skipped.
 
 ---
 
@@ -47,7 +52,7 @@ Both scripts install into a user-writable folder (no administrator rights needed
   ```
   - Default install location: `~/.local/bin`
   - Environment variables:
-    - `OURTEX_VERSION` — release tag to pin, e.g. `v0.1.1` (default: `latest`)
+    - `OURTEX_VERSION` — release tag to pin, e.g. `v0.2.0` (default: `latest`)
     - `OURTEX_INSTALL_DIR` — custom install directory (default: `~/.local/bin`)
     - `OURTEX_REPO` — GitHub repository (default: `CommandLine-Protocol/OurTex`)
     - `OURTEX_NO_MODIFY_PATH=1` — do not edit shell startup files
@@ -125,7 +130,8 @@ Note that input paths accept either `main.tex` or `main` (without the `.tex` ext
 | `ourtex clean <file> [--all]` | Remove allow-listed build files in `build/` (add `--all` to also remove `<stem>.pdf` beside the source) |
 | `ourtex open <file>` | Open an existing PDF in the default viewer (passing a `.tex` path opens its PDF) |
 | `ourtex engines` | Show available compilation engines (`pdflatex`, `xelatex`, `lualatex`) |
-| `ourtex doctor` | Check the installation and dependencies |
+| `ourtex doctor` | Check the installation and dependencies, including `curl` and `tar` |
+| `ourtex update [--check] [--version <vX.Y.Z>] [-y]` | Update OurTeX itself after asking for confirmation; `--check` only reports, and `-y`/`--yes` skips the question (required when stdin is not a terminal). Needs `curl` and `tar`. See the README's "Updating" section for which installs qualify |
 
 Options shared by `compile`, `build`, and `watch`:
 
@@ -195,7 +201,7 @@ Supported engines: `pdflatex`, `xelatex`, `lualatex`.
 |---|---|
 | `0` | Success |
 | `1` | Compilation or runtime failure (e.g. TeX error, locked PDF copy failure) |
-| `2` | Usage problem or missing dependency (missing input file, no TeX engine installed) |
+| `2` | Usage problem or missing dependency (missing input file, no TeX engine installed, `curl` or `tar` missing for `update`, `update` without a terminal or `--yes`) |
 
 ---
 

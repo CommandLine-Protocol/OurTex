@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, SystemTime};
 
-use super::{compile_and_report, open, WatchArgs};
+use super::{compile_and_report, notice, open, WatchArgs};
 use crate::error::Result;
 use crate::{compiler, ui, util};
 
@@ -81,6 +81,9 @@ pub fn run(args: WatchArgs) -> Result<()> {
         "Watching {} for changes. Press Ctrl+C to stop.",
         root.display()
     ));
+    if let Some(notice) = notice::start() {
+        notice.show();
+    }
 
     let mut common = args.common.clone();
     common.file = input;

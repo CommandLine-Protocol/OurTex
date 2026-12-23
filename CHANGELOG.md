@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 - 2026-12-20
+
+- Added `ourtex update`: `--check` reports a newer release, `update` installs it and `update --version vX.Y.Z` installs a specific one. It asks for confirmation, verifies the SHA-256 checksum, and only replaces script installs.
+- Added an update notice: at most once every 72 hours, `compile`, `build`, `watch` and `doctor` ask GitHub in the background for the latest release and print one line if it is newer. Skipped in CI, without a terminal and for installs that cannot update themselves; `OURTEX_NO_UPDATE_CHECK=1` turns it off.
+- Added `ourtex update -y/--yes` to skip the confirmation. Without a terminal and without `--yes`, `update` exits with code 2 instead of cancelling.
+- `ourtex update` takes the repository from `Cargo.toml` and follows redirects, so it keeps working if the repository is renamed or moved.
+- `ourtex update` checks for `curl` and `tar` first and names the missing one; `ourtex doctor` lists both.
+- The install scripts now write a `.ourtex-install` marker beside the binary.
+
 ## 0.1.1 - 2026-12-19
 
 - Default builds now keep all auxiliary files inside `build/` beside the source and copy only the PDF next to the `.tex` file.
