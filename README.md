@@ -207,8 +207,8 @@ cargo fmt
 
 ## Roadmap
 
-- **v0.2.0:** better configuration, improved diagnostics, dedicated VS Code extension, nicer installation
-- **v0.3.0:** IntelliJ IDEA plugin, Antigravity compatibility, package management help, more engines and utilities
+- **v0.3.0:** better configuration, improved diagnostics, dedicated VS Code extension, nicer installation
+- **v0.4.0:** IntelliJ IDEA plugin, Antigravity compatibility, package management help, more engines and utilities
 
 ## Licence
 
